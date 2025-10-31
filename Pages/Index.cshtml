@@ -1,0 +1,259 @@
+﻿@page
+@model AIChatApp.Pages.IndexModel
+@{
+    ViewData["Title"] = "AI Chat";
+}
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            overflow: hidden;
+        }
+
+        .container-fluid {
+            height: 100vh;
+            padding: 0;
+        }
+
+        .chat-panel {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #dee2e6;
+        }
+
+        .config-panel {
+            height: 100vh;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            padding: 20px;
+            transition: margin-right 0.3s;
+        }
+
+            .config-panel.collapsed {
+                margin-right: -100%;
+            }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background-color: #fff;
+        }
+
+        .chat-input-area {
+            padding: 15px;
+            border-top: 1px solid #dee2e6;
+            background-color: #f8f9fa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 10px 15px;
+            border-radius: 8px;
+            max-width: 80%;
+        }
+
+            .message.user {
+                background-color: #007bff;
+                color: white;
+                margin-left: auto;
+                text-align: right;
+            }
+
+            .message.assistant {
+                background-color: #e9ecef;
+                color: #333;
+            }
+
+            .message.system {
+                background-color: #fff3cd;
+                color: #856404;
+                font-size: 0.9em;
+                max-width: 100%;
+                text-align: center;
+            }
+
+        .toggle-config {
+            position: fixed;
+            right: 10px;
+            top: 10px;
+            z-index: 1000;
+        }
+
+        .mcp-server-item {
+            background-color: white;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        .example-servers {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 10px;
+            background-color: #e9ecef;
+            border-radius: 8px;
+            max-width: 80px;
+        }
+
+            .typing-indicator span {
+                height: 8px;
+                width: 8px;
+                background-color: #666;
+                border-radius: 50%;
+                display: inline-block;
+                margin: 0 2px;
+                animation: typing 1.4s infinite;
+            }
+
+                .typing-indicator span:nth-child(2) {
+                    animation-delay: 0.2s;
+                }
+
+                .typing-indicator span:nth-child(3) {
+                    animation-delay: 0.4s;
+                }
+
+        @@keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+            }
+
+            30% {
+                transform: translateY(-10px);
+            }
+        }
+    </style>
+</head>
+<body>
+    @{
+        var requestToken = Antiforgery.GetAndStoreTokens(HttpContext);
+    }
+    <input type="hidden" id="RequestVerificationToken" value="@requestToken.RequestToken" />
+    <div class="container-fluid">
+        <div class="row h-100">
+            <div class="col-md-8 chat-panel" id="chatPanel">
+                <div class="d-flex justify-content-between align-items-center p-3 border-bottom">
+                    <h4 class="mb-0">AI Chat</h4>
+                    <button class="btn btn-sm btn-outline-secondary toggle-config" onclick="toggleConfig()">
+                        <i class="bi bi-gear"></i> Configurazione
+                    </button>
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+                    <!-- Messages will be added here -->
+                </div>
+
+                <div class="typing-indicator" id="typingIndicator">
+                    <span></span><span></span><span></span>
+                </div>
+
+                <div class="chat-input-area">
+                    <form id="chatForm" class="d-flex gap-2">
+                        <input type="text" id="messageInput" class="form-control" placeholder="Scrivi un messaggio..." autocomplete="off" />
+                        <button type="submit" class="btn btn-primary" id="sendBtn">
+                            <i class="bi bi-send"></i> Invia
+                        </button>
+                        <button type="button" class="btn btn-danger" onclick="clearChat()">
+                            <i class="bi bi-trash"></i> Reset
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-md-4 config-panel" id="configPanel">
+                <h5 class="mb-3">Configurazione</h5>
+
+                <div class="mb-3">
+                    <label for="modelSelect" class="form-label">Modello</label>
+                    <select class="form-select" id="modelSelect" onchange="saveConfig()">
+                        <option value="gpt-4o-mini|openai">gpt-4o-mini (OpenAI)</option>
+                        <option value="gpt-4o|openai">gpt-4o (OpenAI)</option>
+                        <option value="gpt-4-turbo|openai">gpt-4-turbo (OpenAI)</option>
+                        <option value="gpt-3.5-turbo|openai">gpt-3.5-turbo (OpenAI)</option>
+                        <option value="phi3:mini|ollama">phi3:mini (Ollama)</option>
+                        <option value="llama3.2|ollama">llama3.2 (Ollama)</option>
+                        <option value="mistral|ollama">mistral (Ollama)</option>
+                        <option value="gemma2|ollama">gemma2 (Ollama)</option>
+                        <option value="gpt-4o-mini|azureopenai">gpt-4o-mini (Azure OpenAI)</option>
+                        <option value="gpt-4o|azureopenai">gpt-4o (Azure OpenAI)</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label for="apiKey" class="form-label">API Key</label>
+                    <input type="password" class="form-control" id="apiKey" onchange="saveConfig()" placeholder="Inserisci la tua API key" />
+                </div>
+
+                <div class="mb-3" id="azureEndpointDiv" style="display:none;">
+                    <label for="azureEndpoint" class="form-label">Azure Endpoint</label>
+                    <input type="text" class="form-control" id="azureEndpoint" onchange="saveConfig()" placeholder="https://your-resource.openai.azure.com" />
+                </div>
+
+                <div class="mb-3" id="ollamaEndpointDiv" style="display:none;">
+                    <label for="ollamaEndpoint" class="form-label">Ollama Endpoint</label>
+                    <input type="text" class="form-control" id="ollamaEndpoint" onchange="saveConfig()" placeholder="http://localhost:11434" value="http://localhost:11434" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="systemPrompt" class="form-label">System Prompt</label>
+                    <textarea class="form-control" id="systemPrompt" rows="3" onchange="saveConfig()" placeholder="Sei un assistente utile..."></textarea>
+                </div>
+
+                <hr />
+
+                <h6 class="mb-3">Server MCP Attivi</h6>
+                <div id="mcpServersList" class="mb-3">
+                    <!-- Active MCP servers will be listed here -->
+                </div>
+
+                <div class="mb-3">
+                    <label for="newMcpUrl" class="form-label">Aggiungi Server MCP</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="newMcpUrl" placeholder="URL del server MCP" />
+                        <button class="btn btn-success" onclick="addMcpServer()">
+                            <i class="bi bi-plus"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <h6 class="mb-2">Esempi Server MCP</h6>
+                <div class="example-servers">
+                    <div class="list-group list-group-flush">
+                        <button class="list-group-item list-group-item-action" onclick="addMcpFromExample('http://localhost:3000/mcp')">
+                            <i class="bi bi-hdd-network"></i> Local MCP Server (localhost:3000)
+                        </button>
+                        <button class="list-group-item list-group-item-action" onclick="addMcpFromExample('https://mcp.example.com/api')">
+                            <i class="bi bi-cloud"></i> Example Cloud MCP
+                        </button>
+                        <button class="list-group-item list-group-item-action" onclick="addMcpFromExample('http://localhost:5216/mcp')">
+                            <i class="bi bi-server"></i> Local Dev Server (localhost:5216)
+                        </button>
+                        <button class="list-group-item list-group-item-action" onclick="addMcpFromExample('https://tools.example.org/mcp')">
+                            <i class="bi bi-wrench"></i> Example Tools Server
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="~/js/site.js"></script>
+</body>
+</html>
