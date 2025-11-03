@@ -80,12 +80,12 @@ public class IndexModel : PageModel
                 }
             }
 
-            // Setup streaming response
+            var responseBuilder = new StringBuilder();
+
+            // Setup streaming response - IMPORTANTE: fare questo DOPO aver letto la sessione
             Response.ContentType = "text/plain; charset=utf-8";
             Response.Headers.Append("Cache-Control", "no-cache");
             Response.Headers.Append("X-Accel-Buffering", "no");
-
-            var responseBuilder = new StringBuilder();
 
             // Stream the response
             await foreach (var update in chatClient.GetStreamingResponseAsync(messages, options))
@@ -99,9 +99,8 @@ public class IndexModel : PageModel
                 }
             }
 
-            // Add assistant response to history
-            history.Add(new ChatMessage(ChatRole.Assistant, responseBuilder.ToString()));
-            SaveChatHistory(history);
+            // Note: La cronologia viene salvata tramite una chiamata separata dal client
+            // dopo il completamento dello streaming, usando l'endpoint OnPostSaveHistoryAsync
 
             return new Microsoft.AspNetCore.Mvc.EmptyResult();
         }
@@ -163,6 +162,35 @@ public class IndexModel : PageModel
     {
         HttpContext.Session.Remove(SessionKeyHistory);
         return new JsonResult(new { success = true });
+    }
+
+    public IActionResult OnPostSaveHistory([FromBody] SaveHistoryRequest request)
+    {
+        try
+        {
+            // Get current history
+            var history = GetChatHistory();
+
+            // Add user and assistant messages if provided
+            if (!string.IsNullOrEmpty(request.UserMessage))
+            {
+                history.Add(new ChatMessage(ChatRole.User, request.UserMessage));
+            }
+
+            if (!string.IsNullOrEmpty(request.AssistantMessage))
+            {
+                history.Add(new ChatMessage(ChatRole.Assistant, request.AssistantMessage));
+            }
+
+            // Save updated history
+            SaveChatHistory(history);
+
+            return new JsonResult(new { success = true });
+        }
+        catch (Exception ex)
+        {
+            return new JsonResult(new { success = false, error = ex.Message });
+        }
     }
 
     private IChatClient CreateChatClient(ChatConfig config)
@@ -272,6 +300,12 @@ public class SerializableChatMessage
 {
     public string Role { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
+}
+
+public class SaveHistoryRequest
+{
+    public string UserMessage { get; set; } = string.Empty;
+    public string AssistantMessage { get; set; } = string.Empty;
 }
 
 // OllamaSharp client wrapper

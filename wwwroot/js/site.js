@@ -199,6 +199,29 @@ function clearChat() {
     }
 }
 
+async function saveHistory(userMessage, assistantMessage) {
+    try {
+        const response = await fetch('/Index?handler=SaveHistory', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': document.getElementById('RequestVerificationToken').value
+            },
+            body: JSON.stringify({
+                userMessage: userMessage,
+                assistantMessage: assistantMessage
+            })
+        });
+
+        const result = await response.json();
+        if (!result.success) {
+            console.error('Errore nel salvataggio della cronologia:', result.error);
+        }
+    } catch (error) {
+        console.error('Errore nel salvataggio della cronologia:', error);
+    }
+}
+
 // Initialize on document ready
 $(document).ready(function () {
     loadConfig();
@@ -271,6 +294,9 @@ $(document).ready(function () {
                 messageDiv.textContent = assistantMessage;
                 messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
             }
+
+            // Salva la cronologia dopo il completamento dello streaming
+            await saveHistory(message, assistantMessage);
 
         } catch (error) {
             hideTyping();
