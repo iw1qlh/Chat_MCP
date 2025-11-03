@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
-//using ModelContextProtocol.Protocol;
 using OpenAI.Chat;
+using OllamaSharp;
 using System.Text;
 using System.Text.Json;
 using ChatMessage = Microsoft.Extensions.AI.ChatMessage;
@@ -41,29 +41,43 @@ public class IndexModel : PageModel
             }
             messages.AddRange(history);
 
-            var options = new ChatOptions { 
+            var options = new ChatOptions {
                 MaxOutputTokens = 1000
             };
 
-            var mcpServer = request.Config.McpServers.FirstOrDefault();
-            if (mcpServer != null)
+            // Connect to all MCP servers and collect tools
+            var allTools = new List<AITool>();
+            if (request.Config.McpServers.Any())
             {
-                IClientTransport clientTransport = new HttpClientTransport(new() {
-                    Endpoint = new Uri(mcpServer)
-                });
-                var mcpClient = await McpClient.CreateAsync(clientTransport);
-                var tools = await mcpClient.ListToolsAsync();
-
-                foreach (var tool in tools)
+                foreach (var mcpServer in request.Config.McpServers)
                 {
-                    Console.WriteLine($"Connected to server with tools: {tool.Name}");
+                    try
+                    {
+                        IClientTransport clientTransport = new HttpClientTransport(new() {
+                            Endpoint = new Uri(mcpServer)
+                        });
+                        var mcpClient = await McpClient.CreateAsync(clientTransport);
+                        var tools = await mcpClient.ListToolsAsync();
+
+                        foreach (var tool in tools)
+                        {
+                            Console.WriteLine($"Connected to {mcpServer} with tool: {tool.Name}");
+                            allTools.Add(tool);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error connecting to MCP server {mcpServer}: {ex.Message}");
+                    }
                 }
 
-                options = new ChatOptions {
-                    MaxOutputTokens = 1000,
-                    Tools = [.. tools]
-                };
-
+                if (allTools.Any())
+                {
+                    options = new ChatOptions {
+                        MaxOutputTokens = 1000,
+                        Tools = [.. allTools]
+                    };
+                }
             }
 
             // Setup streaming response
@@ -101,6 +115,50 @@ public class IndexModel : PageModel
         }
     }
 
+    public async Task<IActionResult> OnGetMcpToolsAsync([FromQuery] string servers)
+    {
+        try
+        {
+            var serverList = JsonSerializer.Deserialize<List<string>>(servers) ?? new List<string>();
+            var allTools = new List<object>();
+
+            foreach (var mcpServer in serverList)
+            {
+                try
+                {
+                    IClientTransport clientTransport = new HttpClientTransport(new() {
+                        Endpoint = new Uri(mcpServer)
+                    });
+                    var mcpClient = await McpClient.CreateAsync(clientTransport);
+                    var tools = await mcpClient.ListToolsAsync();
+
+                    foreach (var tool in tools)
+                    {
+                        allTools.Add(new {
+                            server = mcpServer,
+                            name = tool.Name,
+                            description = tool.Description ?? "No description"
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    allTools.Add(new {
+                        server = mcpServer,
+                        name = "Error",
+                        description = ex.Message
+                    });
+                }
+            }
+
+            return new JsonResult(allTools);
+        }
+        catch (Exception ex)
+        {
+            return new JsonResult(new { error = ex.Message });
+        }
+    }
+
     public IActionResult OnPostClearHistory()
     {
         HttpContext.Session.Remove(SessionKeyHistory);
@@ -126,41 +184,39 @@ public class IndexModel : PageModel
         if (string.IsNullOrEmpty(apiKey))
             throw new ArgumentException("API Key richiesta per OpenAI");
 
-        /*
-        IChatClient client = new ChatClient(modelName, apiKey).AsIChatClient();
-        return client;
-        */
-
-        
         var client = new ChatClient(modelName, apiKey).AsIChatClient()
             .AsBuilder()
             .UseFunctionInvocation()
             .Build();
 
         return client;
-
     }
 
     private IChatClient CreateOllamaClient(string modelName, string endpoint)
     {
         var uri = new Uri(endpoint);
-        var client = new OllamaApiClient(uri);
-        return client.AsChatClient(modelName);
+        var ollamaClient = new OllamaApiClient(uri, modelName);
+
+        return ollamaClient.AsChatClient()
+            .AsBuilder()
+            .UseFunctionInvocation()
+            .Build();
     }
 
     private IChatClient CreateAzureOpenAIClient(string modelName, string apiKey, string? endpoint)
     {
-        throw new NotImplementedException("AzureOpenAI client implementation required");
-        /*
-                if (string.IsNullOrEmpty(apiKey))
-                    throw new ArgumentException("API Key richiesta per Azure OpenAI");
+        if (string.IsNullOrEmpty(apiKey))
+            throw new ArgumentException("API Key richiesta per Azure OpenAI");
 
-                if (string.IsNullOrEmpty(endpoint))
-                    throw new ArgumentException("Endpoint richiesto per Azure OpenAI");
+        if (string.IsNullOrEmpty(endpoint))
+            throw new ArgumentException("Endpoint richiesto per Azure OpenAI");
 
-                var client = new AzureOpenAIClient(new Uri(endpoint), new AzureKeyCredential(apiKey));
-                return client.AsChatClient(modelName);
-        */
+        var azureClient = new AzureOpenAIClient(new Uri(endpoint), new AzureKeyCredential(apiKey));
+
+        return azureClient.GetChatClient(modelName).AsIChatClient()
+            .AsBuilder()
+            .UseFunctionInvocation()
+            .Build();
     }
 
     private List<ChatMessage> GetChatHistory()
@@ -218,20 +274,22 @@ public class SerializableChatMessage
     public string Content { get; set; } = string.Empty;
 }
 
-// Placeholder for Ollama client - to be replaced with actual Ollama implementation
+// OllamaSharp client wrapper
 public class OllamaApiClient
 {
-    private readonly Uri _baseUri;
+    private readonly OllamaSharp.OllamaApiClient _client;
+    private readonly string _modelName;
 
-    public OllamaApiClient(Uri baseUri)
+    public OllamaApiClient(Uri baseUri, string modelName)
     {
-        _baseUri = baseUri;
+        _client = new OllamaSharp.OllamaApiClient(baseUri);
+        _modelName = modelName;
+        _client.SelectedModel = modelName;
     }
 
-    public IChatClient AsChatClient(string modelName)
+    public IChatClient AsChatClient()
     {
-        // This would need the actual Ollama client implementation
-        // For now, returning a placeholder
-        throw new NotImplementedException("Ollama client implementation required");
+        return _client;
     }
+
 }

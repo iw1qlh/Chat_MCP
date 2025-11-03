@@ -124,6 +124,54 @@ function addMcpFromExample(url) {
 function removeMcpServer(btn) {
     btn.closest('.mcp-server-item').remove();
     saveConfig();
+    // Clear tools list when servers change
+    document.getElementById('mcpToolsSection').style.display = 'none';
+    document.getElementById('mcpToolsList').innerHTML = '';
+}
+
+async function loadMcpTools() {
+    const servers = getMcpServers();
+
+    if (servers.length === 0) {
+        alert('Nessun server MCP configurato');
+        return;
+    }
+
+    const toolsList = document.getElementById('mcpToolsList');
+    const toolsSection = document.getElementById('mcpToolsSection');
+
+    toolsList.innerHTML = '<div class="text-center"><div class="spinner-border spinner-border-sm" role="status"></div> Caricamento tools...</div>';
+    toolsSection.style.display = 'block';
+
+    try {
+        const response = await fetch(`/Index?handler=McpTools&servers=${encodeURIComponent(JSON.stringify(servers))}`);
+        const tools = await response.json();
+
+        if (tools.error) {
+            toolsList.innerHTML = `<div class="alert alert-danger">Errore: ${tools.error}</div>`;
+            return;
+        }
+
+        if (tools.length === 0) {
+            toolsList.innerHTML = '<div class="text-muted">Nessun tool disponibile</div>';
+            return;
+        }
+
+        toolsList.innerHTML = '';
+        tools.forEach(tool => {
+            const toolDiv = document.createElement('div');
+            toolDiv.className = 'mcp-tool-item';
+            toolDiv.innerHTML = `
+                <strong>${tool.name}</strong>
+                <small><i class="bi bi-server"></i> ${tool.server}</small>
+                <small>${tool.description}</small>
+            `;
+            toolsList.appendChild(toolDiv);
+        });
+
+    } catch (error) {
+        toolsList.innerHTML = `<div class="alert alert-danger">Errore di connessione: ${error.message}</div>`;
+    }
 }
 
 function addMessage(role, content) {

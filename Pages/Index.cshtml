@@ -97,6 +97,20 @@
             margin-bottom: 10px;
         }
 
+        .mcp-tool-item {
+            background-color: white;
+            border-left: 3px solid #007bff;
+            padding: 8px 10px;
+            margin-bottom: 8px;
+            border-radius: 3px;
+        }
+
+            .mcp-tool-item small {
+                display: block;
+                color: #6c757d;
+                margin-top: 3px;
+            }
+
         .example-servers {
             max-height: 200px;
             overflow-y: auto;
@@ -188,7 +202,8 @@
                         <option value="phi3:mini|ollama">phi3:mini (Ollama)</option>
                         <option value="llama3.2|ollama">llama3.2 (Ollama)</option>
                         <option value="mistral|ollama">mistral (Ollama)</option>
-                        <option value="gemma2|ollama">gemma2 (Ollama)</option>
+                        <option value="gemma3|ollama">gemma3 (Ollama)</option>
+                        <option value="qwen3|ollama">qwen3 (Ollama)</option>
                         <option value="gpt-4o-mini|azureopenai">gpt-4o-mini (Azure OpenAI)</option>
                         <option value="gpt-4o|azureopenai">gpt-4o (Azure OpenAI)</option>
                     </select>
@@ -219,6 +234,19 @@
                 <h6 class="mb-3">Server MCP Attivi</h6>
                 <div id="mcpServersList" class="mb-3">
                     <!-- Active MCP servers will be listed here -->
+                </div>
+
+                <div class="mb-3">
+                    <button class="btn btn-sm btn-info w-100" onclick="loadMcpTools()">
+                        <i class="bi bi-arrow-repeat"></i> Carica Tools MCP
+                    </button>
+                </div>
+
+                <div id="mcpToolsSection" style="display:none;" class="mb-3">
+                    <h6 class="mb-2">Tools Disponibili</h6>
+                    <div id="mcpToolsList" style="max-height: 200px; overflow-y: auto; background-color: white; border: 1px solid #dee2e6; border-radius: 5px; padding: 10px;">
+                        <!-- MCP tools will be listed here -->
+                    </div>
                 </div>
 
                 <div class="mb-3">
